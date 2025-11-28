@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html class="light" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>NFS Cakes and Cupcakes</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Variables
+        window.app;
+        window.db;
+        window.auth;
+        window.userId;
+        window.cart = []; // Global state for the cart
+
+        const PRODUCTS = [
+            { id: 'cake_001', name: 'Red Velvet Dream', price: 45.00, desc: 'Indulge in Our Red Velvet Dream. The perfect blend of rich cocoa and creamy frosting.', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCkNeGFJWQqVEqOD_XT6Rk-aPzKWUA2f86XDyO9x0HA6cORNd_Jc-53GateOCoQmLEAhZ1S2WojXMYcaPwlaR_Je62_X208UXRUGU7Q41uafDQiFNdIitHc2Y7lH8oF4KvJcDOKPEodZjBNpEZ01PjMlAyxa3OjGZuovHNtsqV31MP1pzokEp0w0eT2Ahz0Sxz52L4wqZNfWPa96p5jqVhFuuBvY18KDZNHmSf7lJkvTh3YUkiylXhG0l66AxJc5ygKjsTwfYom-ig' },
+            { id: 'cake_002', name: 'Classic Chocolate Fudge', price: 35.00, desc: 'A rich, decadent chocolate cake that satisfies any sweet craving.', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCURZ3UmPRrUkaHLHKsKtQkLvCvM6IZ-7NaM1_86fL71GQgbHHuDpzgihu60Fi4TqNLnQ6vnxA8ODl3jZyd92XAjg7qQZ6S0-XuThJEtvK2hSdfGknC3t9bm1bAG-8XHj2hGJXi9txGxtNfBGVyx7PfqzkhdXtH5NmE23V5nrm_H0FDyMlEkNgFBMMuYwu5FGshcGhveH8UyPH4NwMpUBTAfeCA5VV0Jt3eNAAfEMu0IM6F5oDru1YDIqXdDhJy2zAleNeBdQWhui8' },
+            { id: 'cupcake_003', name: 'Vanilla Bean Cupcake', price: 4.50, desc: 'Fluffy vanilla bean cupcake topped with a light vanilla buttercream.', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBpY2j8_9hru9tIVKwz3QgiaZyDe5soKxrsl6XglwjDZ4DP5pGWDgGmaSUSowwBxtj-sKpsiSVVG-Qdn_GoTEpD_HfOi38aju_h3fQPCsisNkWijVw1lI0qzNhSieclC3eG-0_GesLXYRFKzoT80VennyFMVLBtL6Ig_G_EIqgpHnAn74jAfHk2oKiiR6Ip3RHNiEwMiphAGdmjSkUbScf2Zjgu_BzT9HGhjA9QwF4y69TD0dlwc2-9TwrZvvmcGFUP3y67oDtEoFc' },
+            { id: 'cake_004', name: 'Strawberry Shortcake', price: 40.00, desc: 'Light sponge cake, fresh cream, and seasonal strawberries.', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAVW1TZFsJdyhcx1WPniO_aogzctxtv8qCxDAW-qRfFIj6rODc6w1AqJobIMhFskTQITACXDmcoC9YFzZC1QKUqSxhPphvdMVR-ToJsIO18hHpq6eATlnZXg8tRBU0F_41UoEzN29Xnnzsjh82SyXEPSmFVbapT7aIj_FexpOWU-0uJmoUAKSYQioASIN8CJ1BwIQgQH53N4FVOGC92j7hBJcGC96TgdyhG89CBG17VusnCJMmouDV8fFAaNdBEEg5sP2HLWwoEhBs' },
+            { id: 'tart_005', name: 'Lemon Zest Tart', price: 28.00, desc: 'A tangy lemon curd filling in a buttery shortcrust pastry.', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCfNTW9rvISe1Lef1ajDWYPASee0BurgEuH2arvCY3Xo-QN6eqqpK_lmRHP7nhtXHzJWXkiBqNX3z80wB2TTnaL0qZY6mAv2Da7nobHJlQ0R903fNXbR0xLTWt8lzOfvwcdpC2iCr4GkMSa9qIFI50STWKZO5GfzaIuiCckvGj11bhYBc7jpQXiPcSYDl-D1GQzcC7JfTjqODwcR2gGrm52KeD7xgmXWOYruCQ7A9VyePTDt_oSf3BXPtYHMlls4WJKwuCg1kiK0-Y' },
+            { id: 'cupcake_006', name: 'Salted Caramel Cupcake', price: 5.00, desc: 'Rich caramel cupcake with a hint of sea salt and creamy topping.', image: 'https://placehold.co/400x500/FADADD/5D4037?text=Salted+Caramel+CC' }
+        ];
+        
+        // --- FIREBASE INITIALIZATION AND AUTHENTICATION ---
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-pasteleria-app-id';
+
+        if (Object.keys(firebaseConfig).length > 0) {
+            window.app = initializeApp(firebaseConfig);
+            window.db = getFirestore(window.app);
+            window.auth = getAuth(window.app);
+            
+            onAuthStateChanged(window.auth, async (user) => {
+                if (user) {
+                    window.userId = user.uid;
+                } else {
+                    // Sign in anonymously if no token is provided
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined') {
+                            await signInWithCustomToken(window.auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(window.auth);
+                        }
+                        window.userId = window.auth.currentUser.uid;
+                    } catch (error) {
+                        console.error("Error signing in:", error);
+                        window.userId = crypto.randomUUID(); // Fallback ID
+                    }
+                }
+                
+                // Once authenticated, start listening to the cart data
+                setupCartListener();
+                
+                // Display the current user ID for collaboration/debugging
+                const userIdDisplay = document.getElementById('user-id-display');
+                if (userIdDisplay) {
+                    userIdDisplay.textContent = `User ID: ${window.userId}`;
+                }
+            });
+        }
+
+        // --- FIRESTORE FUNCTIONS ---
+        function getCartDocRef(uid) {
+            // Private data path: /artifacts/{appId}/users/{userId}/pasteleria_cart/{cartId}
+            return doc(window.db, `artifacts/${appId}/users/${uid}/pasteleria_data/cart_document`);
+        }
+
+        function setupCartListener() {
+            if (!window.userId || !window.db) return;
+
+            const cartRef = getCartDocRef(window.userId);
+
+            onSnapshot(cartRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    // Load cart from Firestore
+                    const data = docSnap.data();
+                    window.cart = JSON.parse(data.itemsJson || '[]'); // Ensure JSON is parsed
+                } else {
+                    // Initialize cart if document doesn't exist
+                    window.cart = [];
+                }
+                updateCartUI();
+            }, (error) => {
+                console.error("Error setting up cart listener:", error);
+                // Fallback to local cart if Firestore fails
+                window.cart = [];
+                updateCartUI();
+            });
+        }
+
+        async function saveCart() {
+            if (!window.userId || !window.db) return;
+            const cartRef = getCartDocRef(window.userId);
+            try {
+                // Serialize cart array to JSON string before saving
+                await setDoc(cartRef, {
+                    itemsJson: JSON.stringify(window.cart),
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+            } catch (error) {
+                console.error("Error saving cart to Firestore:", error);
+            }
+        }
+
+
+        // --- UI RENDERING AND STATE MANAGEMENT ---
+
+        function findProduct(id) {
+            return PRODUCTS.find(p => p.id === id);
+        }
+
+        window.addToCart = function(productId, quantity = 1) {
+            const product = findProduct(productId);
+            if (!product) return;
+
+            const existingItem = window.cart.find(item => item.id === productId);
+
+            if (existingItem) {
+                existingItem.quantity += quantity;
+            } else {
+                window.cart.push({ ...product, quantity });
+            }
+            
+            saveCart(); // Save updated cart to Firestore
+            updateCartUI();
+            showNotification(`${product.name} añadido al carrito!`);
+        }
+
+        window.removeFromCart = function(productId) {
+            window.cart = window.cart.filter(item => item.id !== productId);
+            saveCart();
+            renderCartPage();
+            showNotification('Item eliminado del carrito.');
+        }
+        
+        window.updateQuantity = function(productId, delta) {
+            const item = window.cart.find(item => item.id === productId);
+            if (item) {
+                item.quantity += delta;
+                if (item.quantity <= 0) {
+                    window.cart = window.cart.filter(i => i.id !== productId);
+                }
+            }
+            saveCart();
+            renderCartPage();
+        }
+
+
+        function updateCartUI() {
+            const cartCounterElement = document.getElementById('cart-counter');
+            const totalItems = window.cart.reduce((sum, item) => sum + item.quantity, 0);
+
+            if (cartCounterElement) {
+                cartCounterElement.textContent = totalItems;
+                cartCounterElement.classList.toggle('hidden', totalItems === 0);
+            }
+        }
+
+        function showNotification(message) {
+            const notification = document.getElementById('notification-toast');
+            if (notification) {
+                notification.textContent = message;
+                notification.classList.remove('opacity-0', 'translate-y-full');
+                notification.classList.add('opacity-100', 'translate-y-0');
+                setTimeout(() => {
+                    notification.classList.remove('opacity-100', 'translate-y-0');
+                    notification.classList.add('opacity-0', 'translate-y-full');
+                }, 3000);
+            }
+        }
+
+        // --- NAVIGATION AND CONTENT SWITCHING ---
+
+        window.showPage = function(pageId) {
+            const mainContent = document.getElementById('main-content');
+            mainContent.innerHTML = '';
+            closeModal(); // Close any open modal
+            
+            switch(pageId) {
+                case 'home':
+                    renderHomePage(mainContent);
+                    break;
+                case 'cart':
+                    renderCartPage(mainContent);
+                    break;
+                default:
+                    // For other pages, show a simple placeholder or the product list
+                    renderProductListPage(mainContent);
+            }
+        }
+
+        function renderHomePage(container) {
+            container.innerHTML = `
+                ${renderHeroSection()}
+                ${renderProductListSection()}
+                ${renderAboutSection()}
+            `;
+            // Re-attach event listeners for dynamically rendered cards
+            attachCardListeners();
+        }
+
+        function renderProductListPage(container) {
+             container.innerHTML = `
+                <section class="py-10 md:py-16">
+                    <h2 class="text-primary-text dark:text-text-dark text-3xl font-bold leading-tight tracking-[-0.015em] px-4 sm:px-6 pb-6 text-center">Toda Nuestra Colección</h2>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-6 px-4 sm:px-6">
+                        ${PRODUCTS.map(p => renderProductCard(p)).join('')}
+                    </div>
+                </section>
+            `;
+            attachCardListeners();
+        }
+
+
+        function renderCartPage(container) {
+            const currentCart = window.cart;
+            const total = currentCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+            
+            const contentContainer = document.getElementById('main-content');
+            if (!contentContainer) return;
+
+            contentContainer.innerHTML = `
+                <div class="@container px-4 sm:px-6 py-10 md:py-16">
+                    <h1 class="text-4xl font-black text-primary-text dark:text-text-dark mb-8 text-center">Tu Carrito de Compra</h1>
+                    <div class="max-w-4xl mx-auto flex flex-col gap-8 md:flex-row">
+                        
+                        <!-- Lista de Items en el Carrito -->
+                        <div class="flex-1 space-y-4">
+                            ${currentCart.length === 0 ? `
+                                <div class="p-8 text-center bg-primary/20 rounded-xl">
+                                    <p class="text-xl text-primary-text font-medium">Tu carrito está vacío. ¡Añade algo delicioso!</p>
+                                    <button onclick="showPage('home')" class="mt-4 flex mx-auto min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-10 px-4 bg-primary text-primary-text text-sm font-bold leading-normal tracking-[0.015em] hover:bg-primary/70">
+                                        Explorar Productos
+                                    </button>
+                                </div>
+                            ` : currentCart.map(item => `
+                                <div class="flex items-center p-4 bg-white dark:bg-background-dark/50 rounded-xl shadow-lg border border-primary/30">
+                                    <img src="${item.image}" alt="${item.name}" class="w-16 h-16 object-cover rounded-lg mr-4">
+                                    <div class="flex-1">
+                                        <p class="font-bold text-lg">${item.name}</p>
+                                        <p class="text-sm text-secondary-text-light dark:text-secondary-text-dark">$${item.price.toFixed(2)} c/u</p>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <button onclick="updateQuantity('${item.id}', -1)" class="text-primary-text dark:text-text-dark bg-primary/30 dark:bg-primary/20 rounded-full w-8 h-8 flex items-center justify-center text-xl font-bold hover:bg-primary/50">-</button>
+                                        <span class="font-bold w-6 text-center">${item.quantity}</span>
+                                        <button onclick="updateQuantity('${item.id}', 1)" class="text-primary-text dark:text-text-dark bg-primary/30 dark:bg-primary/20 rounded-full w-8 h-8 flex items-center justify-center text-xl font-bold hover:bg-primary/50">+</button>
+                                    </div>
+                                    <p class="font-extrabold text-xl w-20 text-right text-primary-text dark:text-primary">
+                                        $${(item.price * item.quantity).toFixed(2)}
+                                    </p>
+                                    <button onclick="removeFromCart('${item.id}')" class="ml-4 text-red-500 hover:text-red-700">
+                                        <span class="material-symbols-outlined text-xl">delete</span>
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <!-- Resumen y Checkout -->
+                        <div class="w-full md:w-1/3 p-6 bg-primary/40 dark:bg-primary/20 rounded-xl shadow-lg h-fit">
+                            <h2 class="text-2xl font-bold text-primary-text dark:text-text-dark mb-4 border-b pb-2">Resumen de Pedido</h2>
+                            <div class="flex justify-between font-medium mb-2">
+                                <span>Subtotal:</span>
+                                <span>$${total.toFixed(2)}</span>
+                            </div>
+                            <div class="flex justify-between font-medium mb-4">
+                                <span>Envío (Local):</span>
+                                <span>$5.00</span>
+                            </div>
+                            <div class="flex justify-between font-extrabold text-xl border-t pt-4 border-primary-text/30">
+                                <span>Total:</span>
+                                <span class="text-primary-text dark:text-primary">$${(total + 5.00).toFixed(2)}</span>
+                            </div>
+                            <button onclick="handleCheckout()" class="flex w-full mt-6 cursor-pointer items-center justify-center overflow-hidden rounded-xl h-12 px-5 bg-primary text-primary-text text-base font-bold leading-normal tracking-[0.015em] hover:bg-primary/70">
+                                Proceder al Pago
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.handleCheckout = function() {
+             showNotification('¡Gracias por tu compra! (Funcionalidad de pago no implementada)');
+             window.cart = [];
+             saveCart();
+             showPage('home');
+        }
+
+
+        // --- PRODUCT CARD RENDERING LOGIC ---
+        function renderProductCard(product) {
+            return `
+                <div class="flex flex-col gap-3 pb-3 group cursor-pointer" onclick="showProductModal('${product.id}')">
+                    <div class="w-full bg-center bg-no-repeat aspect-[3/4] bg-cover rounded-xl shadow-lg transform group-hover:scale-[1.03] transition duration-300 ease-in-out" 
+                        data-alt="${product.name}" 
+                        style='background-image: url("${product.image}");'>
+                    </div>
+                    <div>
+                        <p class="text-primary-text dark:text-text-dark text-lg font-medium leading-normal group-hover:text-primary transition-colors">${product.name}</p>
+                        <p class="text-secondary-text-light dark:text-secondary-text-dark text-sm font-normal leading-normal">$${product.price.toFixed(2)}</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function attachCardListeners() {
+            // Since products are rendered dynamically, listeners are attached when content is loaded
+            // We use onclick attributes in the rendered HTML for simplicity in this single-file setup
+        }
+
+        // --- MODAL LOGIC ---
+        window.showProductModal = function(productId) {
+            const product = findProduct(productId);
+            if (!product) return;
+
+            const modal = document.getElementById('product-modal');
+            const content = document.getElementById('modal-content-area');
+
+            if (content) {
+                content.innerHTML = `
+                    <div class="p-6 flex flex-col md:flex-row gap-8">
+                        <div class="md:w-1/2">
+                            <img src="${product.image}" alt="${product.name}" class="w-full h-auto rounded-xl shadow-lg">
+                        </div>
+                        <div class="md:w-1/2 space-y-4">
+                            <h2 class="text-3xl font-black text-primary-text dark:text-text-dark">${product.name}</h2>
+                            <p class="text-4xl font-extrabold text-primary dark:text-primary">$${product.price.toFixed(2)}</p>
+                            <p class="text-primary-text/80 dark:text-text-dark/80">${product.desc}</p>
+                            
+                            <div class="pt-4">
+                                <button onclick="addToCart('${product.id}'); closeModal();" 
+                                    class="flex w-full min-w-[84px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-12 px-5 bg-primary text-primary-text text-base font-bold leading-normal tracking-[0.015em] hover:bg-primary/70 transition-colors">
+                                    <span class="material-symbols-outlined mr-2">shopping_cart</span>
+                                    <span class="truncate">Añadir al Carrito</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            if (modal) {
+                modal.classList.remove('hidden');
+            }
+        }
+
+        window.closeModal = function() {
+            const modal = document.getElementById('product-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        // --- INITIAL RENDERING ---
+        window.onload = function() {
+            // Delay initial render until Firebase auth is ready (handled by onAuthStateChanged)
+            // Initial call to show the home page structure
+            const mainContent = document.getElementById('main-content');
+            if (mainContent) {
+                renderHomePage(mainContent);
+            }
+            updateCartUI();
+        }
+
+        // Helper functions to reuse original HTML content blocks
+        function renderHeroSection() {
+            return `
+                <div class="@container px-4 sm:px-6 py-10 md:py-16">
+                    <div class="flex flex-col gap-6 @[864px]:flex-row @[864px]:items-center">
+                        <div class="flex flex-col gap-6 @[480px]:min-w-[400px] @[480px]:gap-8 @[864px]:justify-center @[864px]:w-1/2">
+                            <div class="flex flex-col gap-2 text-left">
+                                <h1 class="text-primary-text dark:text-text-dark text-4xl font-black leading-tight tracking-[-0.033em] @[480px]:text-5xl @[480px]:font-black @[480px]:leading-tight @[480px]:tracking-[-0.033em]">
+                                    Indulge in Our Red Velvet Dream
+                                </h1>
+                                <h2 class="text-primary-text/80 dark:text-text-dark/80 text-sm font-normal leading-normal @[480px]:text-base @[480px]:font-normal @[480px]:leading-normal">
+                                    Experience the perfect blend of rich cocoa and creamy frosting. Our best-seller is waiting for you.
+                                </h2>
+                            </div>
+                            <button onclick="showProductModal('cake_001')" class="flex w-fit min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-10 px-4 @[480px]:h-12 @[480px]:px-5 bg-primary text-primary-text text-sm font-bold leading-normal tracking-[0.015em] @[480px]:text-base @[480px]:font-bold @[480px]:leading-normal @[480px]:tracking-[0.015em] hover:bg-primary/70">
+                                <span class="truncate">Comprar Ahora</span>
+                            </button>
+                        </div>
+                        <div class="w-full bg-center bg-no-repeat aspect-video bg-cover rounded-xl @[480px]:h-auto @[480px]:min-w-[400px] @[864px]:w-1/2" data-alt="A beautifully decorated Red Velvet cake on a stand" style='background-image: url("https://lh3.googleusercontent.com/aida-public/AB6AXuCkNeGFJWQqVEqOD_XT6Rk-aPzKWUA2f86XDyO9x0HA6cORNd_Jc-53GateOCoQmLEAhZ1S2WojXMYcaPwlaR_Je62_X208UXRUGU7Q41uafDQiFNdIitHc2Y7lH8oF4KvJcDOKPEodZjBNpEZ01PjMlAyxa3OjGZuovHNtsqV31MP1pzokEp0w0eT2Ahz0Sxz52L4wqZNfWPa96p5jqVhFuuBvY18KDZNHmSf7lJkvTh3YUkiylXhG0l66AxJc5ygKjsTwfYom-ig");'></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProductListSection() {
+            const featuredProducts = PRODUCTS.slice(1, 5); // Display 4 products (excluding the hero product)
+            return `
+                <section class="py-10 md:py-16">
+                    <h2 class="text-primary-text dark:text-text-dark text-[22px] font-bold leading-tight tracking-[-0.015em] px-4 sm:px-6 pb-6 text-center">Our Most Loved Treats</h2>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4 px-4 sm:px-6">
+                        ${featuredProducts.map(p => renderProductCard(p)).join('')}
+                    </div>
+                    <div class="flex px-4 py-8 justify-center">
+                        <button onclick="showPage('products')" class="flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-12 px-5 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark text-base font-bold leading-normal tracking-[0.015em] hover:bg-primary/50 dark:hover:bg-primary/40 transition-colors">
+                            <span class="truncate">View All Treats</span>
+                        </button>
+                    </div>
+                </section>
+            `;
+        }
+
+        function renderAboutSection() {
+            return `
+                <section class="bg-primary/20 dark:bg-primary/10 py-10 md:py-16">
+                    <div class="max-w-4xl mx-auto px-4 sm:px-6">
+                        <div class="flex flex-col md:flex-row items-center gap-8">
+                            <div class="md:w-1/2">
+                                <img alt="Hands dusting flour over a wooden surface with baking ingredients around" class="w-full h-auto rounded-xl shadow-lg" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCaKI59MKrdMYHFbpHsLO4ZRMFoI4zq-f-jTKRRAx3DUVMh4XG8mkXXiKviRBN9ZM6vinOpoXh5f_c7DpVi1xQnZ3KfIsAw6ax0ZH3u5YenORLCM4JAZ2fK21v5iXh_XNsqxWEJjRFMiBBMMoDFTm9iWTzaxOf28PfTZNt1jBvF0XjuuWEsp1xSk2_8yZT3Maf0gFzlXwVfNK2Pkf4V9hJOoKm8XXR17v0JmHpWmGf83ZeVbK5pq4PM4Wh79-i4p_Nvqyx-LOiLrOM"/>
+                            </div>
+                            <div class="md:w-1/2 text-center md:text-left">
+                                <h2 class="text-3xl font-bold text-primary-text dark:text-text-dark mb-4">Baked with Love, Just for You</h2>
+                                <p class="text-primary-text/80 dark:text-text-dark/80 leading-relaxed">
+                                    At NFS Cakes and Cupcakes, we believe that every celebration deserves a special treat. That's why we pour our hearts into every creation, using only the freshest, highest-quality ingredients. From our family to yours, enjoy a taste of pure happiness.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            `;
+        }
+
+    </script>
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#FADADD",
+                        "primary-text": "#5D4037", // Brown
+                        "background-light": "#FFF8F0", // Off-white/Cream
+                        "background-dark": "#2a1e1a", // Dark Brown
+                        "text-light": "#5D4037",
+                        "text-dark": "#FFF8F0",
+                        "secondary-text-light": "#A1A1A1",
+                        "secondary-text-dark": "#b0a19a"
+                    },
+                    fontFamily: {
+                        "display": ["Plus Jakarta Sans", "sans-serif"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.5rem",
+                        "lg": "1rem",
+                        "xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-text-light dark:text-text-dark">
+
+    <!-- Notification Toast -->
+    <div id="notification-toast" class="fixed bottom-4 right-4 bg-primary text-primary-text py-3 px-6 rounded-xl shadow-2xl opacity-0 translate-y-full transition-all duration-500 z-50">
+        Item añadido al carrito!
+    </div>
+
+    <!-- Product Detail Modal -->
+    <div id="product-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-40 p-4" onclick="if (event.target === this) closeModal()">
+        <div class="bg-background-light dark:bg-background-dark rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden transform transition-all duration-300">
+            <!-- Modal Header -->
+            <div class="flex justify-end p-4 border-b border-primary/20 sticky top-0 bg-background-light dark:bg-background-dark z-10">
+                <button onclick="closeModal()" class="text-primary-text dark:text-text-dark hover:text-red-500">
+                    <span class="material-symbols-outlined text-3xl">close</span>
+                </button>
+            </div>
+            <!-- Modal Content Area -->
+            <div id="modal-content-area" class="overflow-y-auto p-4 max-h-[calc(90vh-6rem)]">
+                <!-- Content will be injected here by showProductModal -->
+            </div>
+        </div>
+    </div>
+
+
+    <div class="relative flex h-auto min-h-screen w-full flex-col group/design-root overflow-x-hidden">
+        <div class="layout-container flex h-full grow flex-col">
+            <div class="flex flex-1 justify-center">
+                <div class="layout-content-container flex flex-col w-full max-w-[1200px] flex-1">
+                    
+                    <!-- Header/Navigation -->
+                    <header class="flex items-center justify-between whitespace-nowrap border-b border-solid border-primary-text/10 dark:border-primary/20 px-4 sm:px-10 py-4 sticky top-0 bg-background-light dark:bg-background-dark z-20">
+                        <div class="flex items-center gap-4">
+                            <div class="text-primary-text dark:text-primary size-6">
+                                <span class="material-symbols-outlined text-3xl">bakery_dining</span>
+                            </div>
+                            <h2 class="text-primary-text dark:text-text-dark text-lg font-bold leading-tight tracking-[-0.015em]">NFS Cakes and Cupcakes</h2>
+                        </div>
+                        <div class="hidden md:flex flex-1 justify-end gap-8">
+                            <div class="flex items-center gap-9">
+                                <a class="text-primary-text dark:text-text-dark text-sm font-medium leading-normal hover:text-primary" onclick="showPage('home')" href="#">Home</a>
+                                <a class="text-primary-text/70 dark:text-text-dark/70 hover:text-primary-text dark:hover:text-text-dark text-sm font-medium leading-normal" onclick="showPage('products')" href="#">Cakes &amp; Cupcakes</a>
+                                <a class="text-primary-text/70 dark:text-text-dark/70 hover:text-primary-text dark:hover:text-text-dark text-sm font-medium leading-normal" onclick="showPage('contact')" href="#">Contact</a>
+                            </div>
+                            <!-- Action Buttons -->
+                            <div class="flex gap-2">
+                                <button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-10 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5">
+                                    <span class="material-symbols-outlined text-xl">search</span>
+                                </button>
+                                <button onclick="showPage('cart')" class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-10 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5 relative">
+                                    <span class="material-symbols-outlined text-xl">shopping_cart</span>
+                                    <!-- Cart Counter -->
+                                    <span id="cart-counter" class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full hidden">
+                                        0
+                                    </span>
+                                </button>
+                                <button class="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-10 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5">
+                                    <span class="material-symbols-outlined text-xl">person</span>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- Mobile Menu/Cart -->
+                        <div class="md:hidden flex items-center gap-2">
+                            <button onclick="showPage('cart')" class="flex items-center justify-center rounded-lg h-10 w-10 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark relative">
+                                <span class="material-symbols-outlined text-2xl">shopping_cart</span>
+                                <span id="cart-counter-mobile" class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full hidden">
+                                    0
+                                </span>
+                            </button>
+                            <button class="flex items-center justify-center rounded-lg h-10 w-10 bg-primary/30 dark:bg-primary/20 text-primary-text dark:text-text-dark">
+                                <span class="material-symbols-outlined text-2xl">menu</span>
+                            </button>
+                        </div>
+                    </header>
+
+                    <!-- Main Content Area -->
+                    <main id="main-content" class="flex-grow">
+                        <!-- Content (Home/Cart/Products) is dynamically loaded here by JavaScript -->
+                    </main>
+
+                    <!-- User ID Display (MANDATORY for multi-user apps) -->
+                    <div id="user-id-display" class="p-2 text-center text-xs text-secondary-text-light dark:text-secondary-text-dark">
+                        <!-- User ID will be injected here after auth -->
+                    </div>
+
+                    <!-- Footer -->
+                    <footer class="bg-background-light dark:bg-background-dark mt-16 border-t border-solid border-primary-text/10 dark:border-primary/20">
+                        <div class="max-w-[1200px] mx-auto py-10 px-4 sm:px-10">
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                                <!-- Footer columns... (omitted for brevity, assume original content is here) -->
+                                <div>
+                                    <h3 class="text-primary-text dark:text-text-dark text-lg font-bold mb-4">NFS Cakes &amp; Cupcakes</h3>
+                                    <p class="text-secondary-text-light dark:text-secondary-text-dark text-sm">Handcrafted treats made with love and the finest ingredients.</p>
+                                </div>
+                                <div>
+                                    <h4 class="text-primary-text dark:text-text-dark font-semibold mb-4">Quick Links</h4>
+                                    <ul class="space-y-2">
+                                        <li><a class="text-secondary-text-light dark:text-secondary-text-dark hover:text-primary-text dark:hover:text-text-dark text-sm" onclick="showPage('home')" href="#">About Us</a></li>
+                                        <li><a class="text-secondary-text-light dark:text-secondary-text-dark hover:text-primary-text dark:hover:text-text-dark text-sm" onclick="showPage('home')" href="#">FAQ</a></li>
+                                        <li><a class="text-secondary-text-light dark:text-secondary-text-dark hover:text-primary-text dark:hover:text-text-dark text-sm" onclick="showPage('home')" href="#">Terms of Service</a></li>
+                                        <li><a class="text-secondary-text-light dark:text-secondary-text-dark hover:text-primary-text dark:hover:text-text-dark text-sm" onclick="showPage('home')" href="#">Privacy Policy</a></li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 class="text-primary-text dark:text-text-dark font-semibold mb-4">Contact Us</h4>
+                                    <p class="text-secondary-text-light dark:text-secondary-text-dark text-sm">contact@nfscakes.com</p>
+                                    <p class="text-secondary-text-light dark:text-secondary-text-dark text-sm">+1 (234) 567-890</p>
+                                </div>
+                                <div>
+                                    <h4 class="text-primary-text dark:text-text-dark font-semibold mb-4">Follow Us</h4>
+                                    <div class="flex space-x-4">
+                                        <!-- Social Icons (omitted SVG paths for brevity) -->
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-8 border-t border-solid border-primary-text/10 dark:border-primary/20 pt-8 text-center text-sm text-secondary-text-light dark:text-secondary-text-dark">
+                                <p>© 2024 NFS Cakes and Cupcakes. All Rights Reserved.</p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
