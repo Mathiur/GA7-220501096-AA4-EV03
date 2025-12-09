@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 
 // Importamos el Modelo de Usuario que creamos
 const User = require('./models/user');
+const Producto = require('./models/producto');
 
 // 1. Inicialización del Servidor y Puerto
 const app = express();
@@ -120,7 +121,73 @@ app.post('/login', async (req, res) => {
     }
 });
 
+/* ************************************************************
+   5. DEFINICIÓN DE RUTAS PARA PRODUCTOS (CRUD)
+************************************************************ */
 
+// RUTA POST: Crear un nuevo producto
+app.post('/api/productos', async (req, res) => {
+    try {
+        const nuevoProducto = new Producto(req.body);
+        await nuevoProducto.save();
+        res.status(201).json(nuevoProducto);
+    } catch (error) {
+        res.status(400).json({ mensaje: 'Error al crear el producto', detalle: error.message });
+    }
+});
+
+// RUTA GET: Obtener todos los productos
+app.get('/api/productos', async (req, res) => {
+    try {
+        const productos = await Producto.find();
+        res.status(200).json(productos);
+    } catch (error) {
+        res.status(500).json({ mensaje: 'Error al obtener productos', detalle: error.message });
+    }
+});
+
+// RUTA GET: Obtener un producto por ID
+app.get('/api/productos/:id', async (req, res) => {
+    try {
+        const producto = await Producto.findById(req.params.id);
+        if (!producto) {
+            return res.status(404).json({ mensaje: 'Producto no encontrado' });
+        }
+        res.status(200).json(producto);
+    } catch (error) {
+        res.status(500).json({ mensaje: 'Error al buscar el producto', detalle: error.message });
+    }
+});
+
+// RUTA PUT: Actualizar un producto por ID
+app.put('/api/productos/:id', async (req, res) => {
+    try {
+        const productoActualizado = await Producto.findByIdAndUpdate(
+            req.params.id, 
+            req.body, 
+            { new: true, runValidators: true } // 'new: true' devuelve el doc actualizado
+        );
+        if (!productoActualizado) {
+            return res.status(404).json({ mensaje: 'Producto no encontrado' });
+        }
+        res.status(200).json(productoActualizado);
+    } catch (error) {
+        res.status(400).json({ mensaje: 'Error al actualizar', detalle: error.message });
+    }
+});
+
+// RUTA DELETE: Eliminar un producto por ID
+app.delete('/api/productos/:id', async (req, res) => {
+    try {
+        const productoEliminado = await Producto.findByIdAndDelete(req.params.id);
+        if (!productoEliminado) {
+            return res.status(404).json({ mensaje: 'Producto no encontrado' });
+        }
+        res.status(200).json({ mensaje: 'Producto eliminado satisfactoriamente' });
+    } catch (error) {
+        res.status(500).json({ mensaje: 'Error al eliminar el producto', detalle: error.message });
+    }
+});
 // 5. Configurar el Servidor para escuchar
 // Inicia el servidor en el puerto 10000
 app.listen(PORT, () => {
